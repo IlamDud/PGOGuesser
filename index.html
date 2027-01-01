@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
+    <meta charset="utf-8">
     <title>Pokémon GO Regional Guesser</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
@@ -11,7 +12,81 @@
             margin: 0;
             padding: 12px;
             font-family: Arial, sans-serif;
+            min-height: 100vh;
+            background: #f4b8b7;
+            --mode-accent: #a93240;
+            --mode-selected: #a93240;
         }
+        body[data-mode="eu"] {
+            background: #b5d6f7;
+            --mode-accent: #245c98;
+            --mode-selected: #245c98;
+        }
+        body[data-mode="all"] {
+            background: linear-gradient(120deg, #f4b8b7 0%, #e7d2e8 50%, #b5d6f7 100%);
+            --mode-accent: #625584;
+            --mode-selected: linear-gradient(120deg, #a93240, #245c98);
+        }
+        #mode-selector {
+            display: flex; gap: 4px; width: min(520px, 92vw);
+            margin: 0 auto 10px; padding: 4px; border-radius: 10px;
+            border: 1px solid #00000022; background: #ffffffa8;
+        }
+        .mode-button {
+            flex: 1; min-width: 0; padding: 10px 5px;
+            border: 1px solid transparent; border-radius: 7px;
+            background: transparent; color: #3b4553;
+            font: 600 .93rem Arial, sans-serif; cursor: pointer;
+        }
+        .mode-button[aria-pressed="true"] { color: #fff; background: var(--mode-selected); border-color: var(--mode-accent); }
+        .mode-button:disabled { opacity: .55; cursor: default; }
+        .mode-button:focus-visible { outline: 2px solid var(--mode-accent); outline-offset: 2px; }
+
+        #season-selector {
+            width: min(520px, 92vw);
+            margin: 0 auto 10px;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+        #season-label {
+            font-size: .84rem;
+            font-weight: 600;
+            color: #37333c;
+            white-space: nowrap;
+        }
+        #season-buttons {
+            display: flex;
+            flex: 1;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+        .season-button {
+            flex: 1 0 auto;
+            padding: 7px 6px;
+            min-width: 38px;
+            border: 1px solid #00000025;
+            border-radius: 6px;
+            background: #ffffff65;
+            color: #403a44;
+            font: 600 .82rem Arial, sans-serif;
+            cursor: pointer;
+        }
+        .season-button[aria-pressed="true"] {
+            color: var(--mode-accent);
+            border-color: var(--mode-accent);
+            background: #fffffff0;
+        }
+        #season-selector[data-filtered="true"] .season-button[aria-pressed="true"] {
+            color: white;
+            background: var(--mode-selected);
+        }
+        .season-button:focus-visible {
+            outline: 2px solid var(--mode-accent);
+            outline-offset: 2px;
+        }
+        .season-button:disabled { cursor: default; }
+        .season-button:disabled:not([aria-pressed="true"]) { opacity: .6; }
 
         #image-container {
             width: 100%;
@@ -23,8 +98,7 @@
             background-size: contain;
             background-position: center;
             background-repeat: no-repeat;
-            background-color: #00000008;
-            border-radius: 12px;
+            background-color: transparent;
         }
 
         #filename,
@@ -102,6 +176,15 @@
                 padding: 10px;
             }
 
+            #season-selector {
+                width: min(520px, 94vw);
+                flex-direction: column;
+                align-items: stretch;
+                gap: 4px;
+            }
+            #season-label { text-align: left; }
+            .season-button { padding: 8px 4px; min-width: 38px; }
+
             #guess-wrap,
             #guess-button,
             #try-again-button {
@@ -121,7 +204,18 @@
     </style>
 </head>
 
-<body>
+<body data-mode="na">
+    <div id="mode-selector" role="group" aria-label="Game mode">
+        <button class="mode-button" type="button" data-mode="na" aria-pressed="true" onclick="selectMode('na')" disabled>North America</button>
+        <button class="mode-button" type="button" data-mode="eu" aria-pressed="false" onclick="selectMode('eu')" disabled>Europe</button>
+        <button class="mode-button" type="button" data-mode="all" aria-pressed="false" onclick="selectMode('all')" disabled>All Regions</button>
+    </div>
+    <div id="season-selector" role="group" aria-label="Championship seasons" data-filtered="false">
+        <span id="season-label" title="Championship season, as shown in the event name">Seasons</span>
+        <div id="season-buttons">
+            <button id="all-seasons" type="button" class="season-button" aria-pressed="true" disabled>All</button>
+        </div>
+    </div>
     <div id="image-container"></div>
 
     <!-- Hint Modal -->
@@ -150,6 +244,7 @@
             id="guess-input"
             placeholder="Guess the event..."
             autocomplete="off"
+            disabled
             oninput="onGuessInput()"
             onfocus="openDropdown()"
             onkeydown="handleGuessKey(event)"
@@ -157,7 +252,7 @@
         <div id="event-dropdown" class="dropdown" style="display:none;"></div>
     </div>
 
-    <button id="guess-button" onclick="submitGuess()">Guess</button>
+    <button id="guess-button" onclick="submitGuess()" disabled>Guess</button>
     <button id="try-again-button" onclick="resetGame()" style="display:none;">Try Again</button>
 
     <button id="secret-button" onclick="useSecretUnlock()" style="display:none;">
@@ -171,6 +266,332 @@
     <div id="feedback"></div>
 
     <script>
+        // Exact labels: known NA events and all planned European events.
+        // Add future regional labels to these registries when importing them.
+        const NORTH_AMERICAN_EVENT_DATES = {
+            "2022 Indianapolis Regional": "2022-05-07",
+            "2022 Vancouver Regional": "2022-05-28",
+            "2022 Milwaukee Regional": "2022-06-18",
+            "2023 Baltimore Regional": "2022-09-16",
+            "2023 Peoria Regional": "2022-09-30",
+            "2023 Salt Lake City Regional": "2022-10-14",
+            "2023 Toronto Regional": "2022-12-02",
+            "2023 Arlington Regional": "2022-12-16",
+            "2023 San Diego Regional": "2023-01-06",
+            "2023 Orlando Regional": "2023-02-03",
+            "2023 Knoxville Regional": "2023-02-24",
+            "2023 Vancouver Regional": "2023-03-10",
+            "2023 Charlotte Regional": "2023-03-24",
+            "2023 Fort Wayne Regional": "2023-03-31",
+            "2023 Portland Regional": "2023-05-05",
+            "2023 Hartford Regional": "2023-05-19",
+            "2023 Milwaukee Regional": "2023-06-02",
+            "2023 Fresno Regional": "2023-06-10",
+            "2024 Pittsburgh Regional": "2023-09-08",
+            "2024 Peoria Regional": "2023-10-06",
+            "2024 Sacramento Regional": "2023-10-13",
+            "2024 Toronto Regional": "2023-10-27",
+            "2024 San Antonio Regional": "2023-12-15",
+            "2024 Portland Regional": "2024-01-05",
+            "2024 Charlotte Regional": "2024-01-19",
+            "2024 Knoxville Regional": "2024-02-02",
+            "2024 Vancouver Regional": "2024-03-22",
+            "2024 Orlando Regional": "2024-04-12",
+            "2024 Indianapolis Regional": "2024-05-03",
+            "2024 Los Angeles Regional": "2024-05-24",
+            "2025 Baltimore Regional": "2024-09-13",
+            "2025 Louisville Regional": "2024-10-11",
+            "2025 Sacramento Regional": "2024-11-22",
+            "2025 Toronto Regional": "2024-12-13",
+            "2025 San Antonio Regional": "2025-01-24",
+            "2025 Vancouver Regional": "2025-03-07",
+            "2025 Atlanta Regional": "2025-04-11",
+            "2025 Milwaukee Regional": "2025-05-02",
+            "2025 Portland Regional": "2025-05-23",
+            "2026 Pittsburgh Regional": "2025-09-19",
+            "2026 Milwaukee Regional": "2025-10-10",
+            "2026 Las Vegas Regional": "2025-11-14",
+            "2026 Toronto Regional": "2026-01-16",
+            "2026 Seattle Regional": "2026-02-27",
+            "2026 Houston Regional": "2026-03-20",
+            "2026 Orlando Regional": "2026-04-03",
+            "2026 Los Angeles Regional": "2026-05-08",
+            "2026 Indianapolis Regional": "2026-05-29",
+            "2027 Baltimore Regional": "2026-09-18",
+            "2027 Louisville Regional": "2026-10-09",
+            "2027 Las Vegas Regional": "2026-12-04"
+        };
+        const NORTH_AMERICAN_EVENTS = new Set(Object.keys(NORTH_AMERICAN_EVENT_DATES));
+        const EUROPEAN_EVENT_DATES = {
+            "2022 Liverpool Regional": "2022-03-26",
+            "2022 EUIC": "2022-04-22",
+            "2022 Lille Regional": "2022-05-21",
+            "2022 Bremen Regional": "2022-05-28",
+            "2023 Bilbao Special Event": "2022-09-17",
+            "2023 Lille Regional": "2022-10-22",
+            "2023 Warsaw Regional": "2022-11-12",
+            "2023 Stuttgart Regional": "2022-12-03",
+            "2023 Liverpool Regional": "2023-01-21",
+            "2023 Bochum Regional": "2023-02-25",
+            "2023 Utrecht Special Event": "2023-03-18",
+            "2023 EUIC": "2023-04-14",
+            "2023 Malmo Regional": "2023-05-20",
+            "2023 Turin Special Event": "2023-06-03",
+            "2024 Barcelona Special Event": "2023-09-16",
+            "2024 Lille Regional": "2023-10-21",
+            "2024 Gdansk Regional": "2023-11-25",
+            "2024 Stuttgart Regional": "2023-12-09",
+            "2024 Liverpool Regional": "2024-01-27",
+            "2024 Dortmund Regional": "2024-02-10",
+            "2024 Utrecht Special Event": "2024-03-02",
+            "2024 EUIC": "2024-04-05",
+            "2024 Stockholm Regional": "2024-05-11",
+            "2024 Bologna Special Event": "2024-06-01",
+            "2025 Dortmund Regional": "2024-09-28",
+            "2025 Lille Regional": "2024-10-19",
+            "2025 Gdansk Regional": "2024-11-02",
+            "2025 Stuttgart Regional": "2024-11-30",
+            "2025 Birmingham Regional": "2025-01-18",
+            "2025 EUIC": "2025-02-21",
+            "2025 Stockholm Regional": "2025-03-22",
+            "2025 Seville Special Event": "2025-04-26",
+            "2025 Utrecht Special Event": "2025-05-17",
+            "2025 Bologna Special Event": "2025-05-31",
+            "2026 Frankfurt Regional": "2025-09-13",
+            "2026 Lille Regional": "2025-10-25",
+            "2026 Gdansk Regional": "2025-11-01",
+            "2026 Stuttgart Regional": "2025-11-29",
+            "2026 Birmingham Regional": "2026-01-23",
+            "2026 EUIC": "2026-02-13",
+            "2026 Seville Special Event": "2026-03-27",
+            "2026 Prague Regional": "2026-04-25",
+            "2026 Utrecht Special Event": "2026-05-15",
+            "2026 Turin Special Event": "2026-06-06",
+            "2027 Frankfurt Regional": "2026-09-26",
+            "2027 Nice Regional": "2026-10-17",
+            "2027 Gdansk Regional": "2026-10-31",
+            "2027 Stuttgart Regional": "2026-11-28"
+        };
+        const SHARED_EVENT_DATES = {
+            "2022 NAIC": "2022-06-24",
+            "2022 LCQ": "2022-08-18",
+            "2022 Worlds": "2022-08-19",
+            "2023 NAIC": "2023-06-30",
+            "2023 Worlds": "2023-08-11",
+            "2024 NAIC": "2024-06-07",
+            "2024 Worlds": "2024-08-16",
+            "2025 NAIC": "2025-06-13",
+            "2025 Worlds": "2025-08-15",
+            "2026 NAIC": "2026-06-12",
+            "2026 Worlds": "2026-08-28"
+        };
+        // The season in the label is not necessarily the calendar year.
+        // All region modes use this one calendar; never group dates by region.
+        const EVENT_DATES = Object.freeze({
+            ...NORTH_AMERICAN_EVENT_DATES,
+            ...EUROPEAN_EVENT_DATES,
+            ...SHARED_EVENT_DATES
+        });
+        const SHARED_EVENT_PATTERN = /^\d{4}\s+(?:NAIC|EUIC|LAIC|OCIC|APIC|Worlds|(?:Pokémon )?World Championships|LCQ|Last Chance Qualifier|(?:North America|Europe|Latin America|Oceania|Asia Pacific|Asia-Pacific) International Championships?)$/i;
+        const MODE_KEYS = { na: "highScore", eu: "pgo.highScore.eu", all: "pgo.highScore.all" };
+        const MODE_STORAGE_KEY = "pgo.gameMode";
+        const RUN_STORAGE_PREFIX = "pgo.run.v1.";
+        const LEGACY_SEASON_STORAGE_KEY = "pgo.excludedSeasons.v1";
+        const SEASON_STORAGE_PREFIX = "pgo.excludedSeasons.v2.";
+        const modeSeasonSelections = new Map();
+        let availableSeasons = [];
+        let excludedSeasons = new Set();
+        let modeEventNames = [];
+        let storageWarningShown = false;
+        let allEvents = {};
+        let currentMode = "na";
+        let gameReady = false;
+        let roundActive = false;
+
+        function readStorage(key) {
+            try { return localStorage.getItem(key); } catch (_) { return null; }
+        }
+        function writeStorage(key, value) {
+            try {
+                localStorage.setItem(key, String(value));
+                return true;
+            } catch (_) { return false; }
+        }
+        function isMode(mode) {
+            return Object.prototype.hasOwnProperty.call(MODE_KEYS, mode);
+        }
+        function eventRegion(name) {
+            if (SHARED_EVENT_PATTERN.test(name)) return "shared";
+            if (Object.prototype.hasOwnProperty.call(EUROPEAN_EVENT_DATES, name)) return "eu";
+            if (NORTH_AMERICAN_EVENTS.has(name)) return "na";
+            return "unknown";
+        }
+        function allowedInMode(name, mode) {
+            const region = eventRegion(name);
+            return mode === "all" || region === "shared" || region === mode;
+        }
+        function season(name) {
+            const year = name.match(/^\d{4}/);
+            return year ? Number(year[0]) : Number.MAX_SAFE_INTEGER;
+        }
+        function selectEvents(mode) {
+            const names = Object.keys(allEvents).filter(name => allowedInMode(name, mode)
+                && Array.isArray(allEvents[name]) && allEvents[name].length > 0);
+            const position = new Map(names.map((name, i) => [name, i]));
+            names.sort((a, b) => {
+                // Championship seasons stay together, including their preceding
+                // calendar year. Within a season, use the actual event dates.
+                const sa = season(a), sb = season(b);
+                if (sa !== sb) return sa < sb ? -1 : 1;
+                const da = Object.prototype.hasOwnProperty.call(EVENT_DATES, a) ? EVENT_DATES[a] : null;
+                const db = Object.prototype.hasOwnProperty.call(EVENT_DATES, b) ? EVENT_DATES[b] : null;
+                if (da && db) return da.localeCompare(db) || a.localeCompare(b);
+                // Future imports without a calendar entry follow known dates
+                // in their season, in their original database order.
+                if (da && !db) return -1;
+                if (!da && db) return 1;
+                return position.get(a) - position.get(b);
+            });
+            return names;
+        }
+        function selectedSeason(name) {
+            const year = season(name);
+            return year === Number.MAX_SAFE_INTEGER
+                ? excludedSeasons.size === 0
+                : !excludedSeasons.has(year);
+        }
+        function refreshEventFilter() {
+            eventNames = modeEventNames.filter(selectedSeason);
+            events = Object.fromEntries(eventNames.map(name => [name, allEvents[name]]));
+        }
+        function initializeSeasonFilter() {
+            availableSeasons = [...new Set(Object.keys(allEvents)
+                .filter(n => Array.isArray(allEvents[n]) && allEvents[n].length)
+                .map(season).filter(n => n !== Number.MAX_SAFE_INTEGER))].sort((a,b) => a-b);
+            // Region modes already have separate ongoing runs. Give each its own
+            // season selection, so a score-zero run in one region cannot change
+            // the locked selection of a different region's ongoing run.
+            const parseSelection = raw => {
+                let selection = [];
+                try {
+                    const stored = JSON.parse(raw);
+                    if (Array.isArray(stored)) selection = stored.filter(y => availableSeasons.includes(y));
+                } catch (_) {}
+                const result = new Set(selection);
+                if (result.size === availableSeasons.length) result.clear();
+                return result;
+            };
+            const legacy = parseSelection(readStorage(LEGACY_SEASON_STORAGE_KEY));
+            for (const mode of Object.keys(MODE_KEYS)) {
+                const stored = readStorage(SEASON_STORAGE_PREFIX + mode);
+                const selection = stored === null ? new Set(legacy) : parseSelection(stored);
+                modeSeasonSelections.set(mode, selection);
+                // Import the old shared filter into all modes once.
+                writeStorage(SEASON_STORAGE_PREFIX + mode, JSON.stringify([...selection].sort((a,b) => a-b)));
+            }
+
+            const row = document.getElementById("season-buttons");
+            const all = document.getElementById("all-seasons");
+            all.addEventListener("click", () => {
+                if (!gameReady || score !== 0 || excludedSeasons.size === 0) return;
+                excludedSeasons.clear();
+                applySeasonFilter();
+            });
+            for (const year of availableSeasons) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "season-button";
+                btn.dataset.season = String(year);
+                btn.textContent = String(year);
+                btn.setAttribute("aria-label", year + " championship season");
+                btn.addEventListener("click", () => toggleSeason(year));
+                row.appendChild(btn);
+            }
+            renderSeasonButtons();
+        }
+        function renderSeasonButtons() {
+            const filtered = excludedSeasons.size > 0;
+            const locked = score !== 0;
+            const selector = document.getElementById("season-selector");
+            selector.dataset.filtered = String(filtered);
+            const label = document.getElementById("season-label");
+            label.textContent = locked ? "Seasons (locked)" : "Seasons";
+            const lockReason = "Season selection can only change at score 0";
+            label.title = locked ? lockReason : "Championship season, as shown in the event name";
+            const all = document.getElementById("all-seasons");
+            all.setAttribute("aria-pressed", String(!filtered));
+            all.disabled = !gameReady || locked || !filtered;
+            all.title = locked ? lockReason : "Include every season";
+            const includedCount = availableSeasons.length - excludedSeasons.size;
+            document.querySelectorAll("[data-season]").forEach(btn => {
+                const year = Number(btn.dataset.season);
+                const included = !excludedSeasons.has(year);
+                btn.setAttribute("aria-pressed", String(included));
+                btn.disabled = !gameReady || locked || (included && includedCount === 1);
+                btn.title = locked ? lockReason : btn.disabled && included ? "Keep at least one season selected"
+                    : (included ? "Exclude " : "Include ") + year;
+            });
+        }
+        function toggleSeason(year) {
+            if (!gameReady || score !== 0 || !availableSeasons.includes(year)) return;
+            if (excludedSeasons.has(year)) excludedSeasons.delete(year);
+            else {
+                if (availableSeasons.length - excludedSeasons.size <= 1) return;
+                excludedSeasons.add(year);
+            }
+            applySeasonFilter();
+        }
+        function returnUnansweredFrame() {
+            if (runLost || !currentEvent || !currentImage ||
+                    !modeEventNames.includes(currentEvent) ||
+                    !allEvents[currentEvent].includes(currentImage)) return;
+            if (!runPool.some(pick => pick.event === currentEvent && pick.img === currentImage)) {
+                // Return the unanswered screenshot to the unused pool, not to the guessed history.
+                runPool.splice(Math.floor(Math.random() * (runPool.length + 1)), 0,
+                    {event: currentEvent, img: currentImage});
+            }
+        }
+        function applySeasonFilter() {
+            if (!gameReady || score !== 0) return;
+            refreshEventFilter();
+            renderSeasonButtons();
+            modeSeasonSelections.set(currentMode, new Set(excludedSeasons));
+            writeStorage(SEASON_STORAGE_PREFIX + currentMode, JSON.stringify([...excludedSeasons].sort((a,b) => a-b)));
+            closeDropdown();
+            if (runLost) {
+                // A filter change cannot undo a wrong answer.
+                showLoss();
+            } else if (!currentImage || !Object.prototype.hasOwnProperty.call(events, currentEvent)) {
+                returnUnansweredFrame();
+                nextImage();
+            } else {
+                // Keep the exact open question and its already-revealed hint if still eligible.
+                const input = document.getElementById("guess-input");
+                if (input.value && Object.prototype.hasOwnProperty.call(allEvents, input.value)
+                        && !Object.prototype.hasOwnProperty.call(events, input.value)) input.value = "";
+            }
+            updateUI();
+            saveRun();
+        }
+        function applyMode(mode) {
+            currentMode = mode;
+            document.body.dataset.mode = mode;
+            excludedSeasons = new Set(modeSeasonSelections.get(mode) || []);
+            modeEventNames = selectEvents(mode);
+            refreshEventFilter();
+            document.querySelectorAll(".mode-button").forEach(button => {
+                button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+                button.disabled = false;
+            });
+            writeStorage(MODE_STORAGE_KEY, mode);
+            if (!restoreRun()) resetGame();
+        }
+        function selectMode(mode) {
+            if (!gameReady || !isMode(mode) || mode === currentMode) return;
+            saveRun();
+            applyMode(mode);
+        }
+
         let events = {};
         let secrets = {};
         let eventNames = [];
@@ -178,6 +599,8 @@
         let runPool = [];
 
         let currentEvent = "";
+        let currentImage = "";
+        let runLost = false;
         let score = 0;
         let streak = 0;
         let secretUnlocks = 0;
@@ -189,74 +612,184 @@
         // Dropdown state
         let dropdownIndex = -1;
 
+        function fetchJSON(path) {
+            return fetch(path).then(r => {
+                if (!r.ok) throw new Error(path + ": HTTP " + r.status);
+                return r.json();
+            });
+        }
         Promise.all([
-            fetch("regionals_merged.json").then(r => r.json()),
-            fetch("secret_hints.json").then(r => r.json()).catch(() => ({}))
+            fetchJSON("regionals_merged.json"),
+            fetchJSON("secret_hints.json").catch(() => ({}))
         ]).then(([eventData, secretData]) => {
-            events = eventData;
+            if (!eventData || typeof eventData !== "object" || Array.isArray(eventData)) {
+                throw new Error("Invalid event database.");
+            }
+            allEvents = eventData;
             secrets = secretData || {};
-            eventNames = Object.keys(events);;
-
-            loadHighScore();
-            initRunPool();
-            nextImage();
-            updateUI();
+            gameReady = true;
+            initializeSeasonFilter();
+            const unknown = Object.keys(allEvents).filter(name => eventRegion(name) === "unknown");
+            if (unknown.length) console.warn("Unclassified events included in All Regions only:", unknown);
+            const undated = Object.keys(allEvents).filter(name =>
+                Array.isArray(allEvents[name]) && allEvents[name].length
+                && !Object.prototype.hasOwnProperty.call(EVENT_DATES, name));
+            if (undated.length) console.warn("Add calendar dates for exact chronological order:", undated);
+            const saved = readStorage(MODE_STORAGE_KEY);
+            applyMode(isMode(saved) ? saved : "na");
+        }).catch(error => {
+            console.error(error);
+            document.getElementById("feedback").innerText = "Couldn't load events. Refresh the page or run the game through your local web server.";
         });
 
-        function initRunPool() {
-            // Flatten all (event, img) pairs into one list
-            runPool = [];
-
-            for (const [eventName, frames] of Object.entries(events)) {
-                if (!Array.isArray(frames) || frames.length === 0) continue;
-                for (const img of frames) {
-                    runPool.push({ event: eventName, img });
-                }
-            }
-
-            // Fisher–Yates shuffle for true random order
-            for (let i = runPool.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [runPool[i], runPool[j]] = [runPool[j], runPool[i]];
+        function saveRun() {
+            if (!gameReady) return;
+            const saved = {
+                version: 1,
+                status: runLost ? "lost" : "active",
+                score, streak, secretUnlocks, currentEvent, currentImage,
+                pool: runPool.map(pick => [pick.event, pick.img]),
+                activeHintImage: activeHintEvent === currentEvent ? activeHintImage : null
+            };
+            if (!writeStorage(RUN_STORAGE_PREFIX + currentMode, JSON.stringify(saved))
+                    && !storageWarningShown) {
+                storageWarningShown = true;
+                alert("Your browser could not save this run. Allow site storage or free browser storage to keep your score after a refresh.");
             }
         }
 
-        function nextImage() {
-            // If pool is empty (start of run or ran out), rebuild it
-            if (!runPool || runPool.length === 0) {
-                initRunPool();
+        function restoreRun() {
+            let saved;
+            try { saved = JSON.parse(readStorage(RUN_STORAGE_PREFIX + currentMode)); }
+            catch (_) { return false; }
+            const counter = n => Number.isSafeInteger(n) && n >= 0;
+            if (!saved || saved.version !== 1 ||
+                    !["active", "lost"].includes(saved.status) ||
+                    !counter(saved.score) || !counter(saved.streak) ||
+                    !counter(saved.secretUnlocks) || !Array.isArray(saved.pool)) return false;
+            const lost = saved.status === "lost";
+            if ((!lost && (saved.score !== saved.streak || saved.secretUnlocks > Math.floor(saved.streak / 10))) ||
+                    (lost && (saved.streak !== 0 || saved.secretUnlocks !== 0))) return false;
+
+            // Keep the unused pool for the whole region, including hidden seasons.
+            // This lets widening a filter resume those screenshots without losing the run.
+            const valid = new Map(modeEventNames.map(event => [event, new Set(allEvents[event])]));
+            const validFrame = (event, img) =>
+                typeof event === "string" && typeof img === "string" && valid.get(event)?.has(img);
+            const seen = new Set();
+            const key = (event, img) => JSON.stringify([event, img]);
+            score = saved.score;
+            streak = saved.streak;
+            secretUnlocks = saved.secretUnlocks;
+            runLost = lost;
+            currentEvent = validFrame(saved.currentEvent, saved.currentImage) ? saved.currentEvent : "";
+            currentImage = currentEvent ? saved.currentImage : "";
+            if (currentEvent) seen.add(key(currentEvent, currentImage));
+            runPool = [];
+            for (const pair of saved.pool) {
+                if (!Array.isArray(pair) || pair.length !== 2 || !validFrame(pair[0], pair[1])) continue;
+                const id = key(pair[0], pair[1]);
+                if (seen.has(id)) continue;
+                seen.add(id);
+                runPool.push({event: pair[0], img: pair[1]});
             }
-
-            // If still empty, nothing to show
-            if (runPool.length === 0) {
-                alert("No frames found in regionals_merged.json.");
-                return;
-            }
-
-            // Pop gives us a unique frame for this run
-            const pick = runPool.pop();
-
-            currentEvent = pick.event;
 
             activeHintEvent = null;
             activeHintImage = null;
-
-            document.getElementById("image-container").style.backgroundImage =
-                `url("randomframes/${encodeURIComponent(pick.img)}")`;
-
-            document.getElementById("guess-input").value = "";
-            document.getElementById("feedback").innerText = "";
-            document.getElementById("guess-button").style.display = "block";
-            document.getElementById("try-again-button").style.display = "none";
-
-            closeDropdown();
+            if (!runLost && currentEvent && typeof saved.activeHintImage === "string") {
+                const hints = secrets[currentEvent];
+                if (Array.isArray(hints) &&
+                        hints.some(img => "secrets/" + encodeURIComponent(img) === saved.activeHintImage)) {
+                    activeHintEvent = currentEvent;
+                    activeHintImage = saved.activeHintImage;
+                }
+            }
+            if (runLost) showLoss();
+            else if (currentImage && Object.prototype.hasOwnProperty.call(events, currentEvent)) renderQuestion();
+            else {
+                returnUnansweredFrame();
+                nextImage(); // A removed or filtered frame does not reset the score.
+            }
+            updateUI();
+            saveRun();
+            return true;
         }
 
+        function makeShuffledPool(names) {
+            const pool = [];
+            for (const eventName of names) {
+                const frames = allEvents[eventName];
+                if (!Array.isArray(frames) || frames.length === 0) continue;
+                for (const img of frames) pool.push({ event: eventName, img });
+            }
+            // Fisher–Yates shuffle for true random order.
+            for (let i = pool.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [pool[i], pool[j]] = [pool[j], pool[i]];
+            }
+            return pool;
+        }
+        function initRunPool() {
+            runPool = makeShuffledPool(modeEventNames);
+        }
+        function takeEligibleFrame() {
+            for (let i = runPool.length - 1; i >= 0; i--) {
+                if (Object.prototype.hasOwnProperty.call(events, runPool[i].event)) {
+                    return runPool.splice(i, 1)[0];
+                }
+            }
+            return null;
+        }
+
+        function renderQuestion() {
+            closeHintModal();
+            closeDropdown();
+            roundActive = !!currentImage;
+            document.getElementById("image-container").style.backgroundImage = currentImage
+                ? `url("randomframes/${encodeURIComponent(currentImage)}")` : "none";
+            document.getElementById("guess-input").value = "";
+            document.getElementById("guess-input").disabled = !roundActive;
+            document.getElementById("guess-button").disabled = !roundActive;
+            document.getElementById("guess-button").style.display = "block";
+            document.getElementById("try-again-button").style.display = "none";
+            document.getElementById("feedback").innerText = roundActive ? "" : "No events for the selected seasons in this region.";
+        }
+
+        function nextImage() {
+            // Do not consume excluded seasons. If the eligible pool has been
+            // exhausted, reshuffle just the eligible frames for the next cycle.
+            let pick = takeEligibleFrame();
+            if (!pick && eventNames.length) {
+                runPool.push(...makeShuffledPool(eventNames));
+                pick = takeEligibleFrame();
+            }
+            currentEvent = pick ? pick.event : "";
+            currentImage = pick ? pick.img : "";
+            activeHintEvent = null;
+            activeHintImage = null;
+            renderQuestion();
+        }
+
+        function showLoss() {
+            closeHintModal();
+            closeDropdown();
+            roundActive = false;
+            document.getElementById("image-container").style.backgroundImage = currentImage
+                ? `url("randomframes/${encodeURIComponent(currentImage)}")` : "none";
+            document.getElementById("guess-input").value = "";
+            document.getElementById("guess-input").disabled = true;
+            document.getElementById("guess-button").disabled = true;
+            document.getElementById("guess-button").style.display = "none";
+            document.getElementById("try-again-button").style.display = "block";
+            document.getElementById("feedback").innerText = currentEvent
+                ? `Good Effort! It was ${currentEvent}` : "Run ended. Try again!";
+        }
 
         function submitGuess() {
+            if (!gameReady || !roundActive) return;
             const guess = document.getElementById("guess-input").value;
 
-            if (!(guess in events)) {
+            if (!Object.prototype.hasOwnProperty.call(events, guess)) {
                 alert("Pick an event from the list.");
                 return;
             }
@@ -265,30 +798,28 @@
                 score++;
                 streak++;
 
-                if (streak % 10 === 0) {
-                    secretUnlocks++;
-                    document.getElementById("feedback").innerText =
-                        `${streak} in a row! Champion Hint unlocked.`;
-                }
-
+                const unlocked = streak % 10 === 0;
+                if (unlocked) secretUnlocks++;
                 nextImage();
+                if (unlocked) {
+                    document.getElementById("feedback").innerText =
+                        streak + " in a row! Champion Hint unlocked.";
+                }
             } else {
+                runLost = true;
                 streak = 0;
                 secretUnlocks = 0;
-
                 activeHintEvent = null;
                 activeHintImage = null;
-
-                document.getElementById("feedback").innerText =
-                    `Good Effort! It was ${currentEvent}`;
-                document.getElementById("guess-button").style.display = "none";
-                document.getElementById("try-again-button").style.display = "block";
+                showLoss();
             }
 
             updateUI();
+            saveRun();
         }
 
         function useSecretUnlock() {
+            if (!roundActive || !Object.prototype.hasOwnProperty.call(events, currentEvent)) return;
             if (activeHintEvent === currentEvent && activeHintImage) {
                 openHintModal(activeHintImage);
                 return;
@@ -313,6 +844,7 @@
 
             openHintModal(encoded);
             updateUI();
+            saveRun();
         }
 
         function openHintModal(src) {
@@ -325,6 +857,7 @@
         }
 
         function updateUI() {
+            renderSeasonButtons();
             document.getElementById("score").innerText = `Score: ${score}`;
             updateHighScore();
 
@@ -334,13 +867,17 @@
             const hasCachedHint =
                 activeHintEvent === currentEvent && !!activeHintImage;
 
-            btn.style.display = (secretUnlocks > 0 || hasCachedHint) ? "block" : "none";
+            btn.style.display = roundActive && (secretUnlocks > 0 || hasCachedHint) ? "block" : "none";
             btn.innerText = hasCachedHint ? "Reopen Hint" : "Use Special Hint";
 
             status.innerText = `Progress to special hint: ${streak%10}/10 - Special Hints: ${secretUnlocks}`;
         }
 
         function resetGame() {
+            if (!gameReady) return;
+            closeHintModal();
+            roundActive = false;
+            runLost = false;
             score = 0;
             streak = 0;
             secretUnlocks = 0;
@@ -349,23 +886,22 @@
             activeHintImage = null;
 
             initRunPool();
-            updateUI();
             nextImage();
+            updateUI();
+            saveRun();
         }
 
-        function loadHighScore() {
-            const hs = Number(localStorage.getItem("highScore") || 0);
-            const el = document.getElementById("high-score");
-            el.innerText = `High Score: ${hs}`;
-            el.style.color = "#000";
+        function loadHighScoreValue() {
+            const value = Number(readStorage(MODE_KEYS[currentMode]) || 0);
+            return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
         }
 
         function updateHighScore() {
             const el = document.getElementById("high-score");
-            const hs = Number(localStorage.getItem("highScore") || 0);
+            const hs = loadHighScoreValue();
 
             if (score > hs) {
-                localStorage.setItem("highScore", score);
+                writeStorage(MODE_KEYS[currentMode], score);
                 el.innerText = `High Score: ${score}`;
                 el.style.color = "red";
             } else {
@@ -377,6 +913,7 @@
         /* Dropdown logic */
 
         function openDropdown() {
+            if (!roundActive) return;
             renderDropdown(document.getElementById("guess-input").value);
         }
 
@@ -388,6 +925,7 @@
         }
 
         function onGuessInput() {
+            if (!roundActive) return;
             dropdownIndex = -1;
             renderDropdown(document.getElementById("guess-input").value);
         }
@@ -420,6 +958,8 @@
                     selectDropdownItem(name);
                 });
 
+                btn.addEventListener("click", () => selectDropdownItem(name));
+
                 btn.addEventListener("mouseenter", () => {
                     dropdownIndex = i;
                     highlightDropdown(dd.querySelectorAll(".dropdown-item"));
@@ -432,11 +972,12 @@
         function selectDropdownItem(name) {
             const input = document.getElementById("guess-input");
             input.value = name;
-            closeDropdown();
             input.focus();
+            closeDropdown();
         }
 
         function handleGuessKey(e) {
+            if (!roundActive) return;
             const dd = document.getElementById("event-dropdown");
             const items = dd.querySelectorAll(".dropdown-item");
 
