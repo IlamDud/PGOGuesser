@@ -5,7 +5,7 @@ Think you know competitive Pokémon GO?
 Test your knowledge by identifying tournaments from random
 Pokémon GO Championship Series broadcast screenshots.
 
-**[Play PGOGuesser](https://ilamdud.github.io/PGOguesser/)**
+**[Play PGOGuesser](https://ilamdud.github.io/PGOGuesser/)**
 
 ## How to Play
 
