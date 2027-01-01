@@ -2,31 +2,40 @@
 
 Think you know competitive Pokémon GO?
 
-Test your knowledge by identifying tournaments from random Pokémon GO broadcast screenshots.
+Test your knowledge by identifying tournaments from random
+Pokémon GO Championship Series broadcast screenshots.
 
-**[Play PGOGuesser](https://ilamdud.github.io/PGOguesser/)**
+**[Play PGOguesser](https://ilamdud.github.io/PGOguesser/)**
 
-## How to play
+## How to Play
 
+- Exclude any Season before you start your run.
 - Identify the tournament shown in each screenshot.
-- Keep your streak alive
-- Unlock hints every 10 correct guesses.
-- Beat your personal high score!
+- Keep your streak alive.
+- Unlock champion hints every 10 correct guesses.
+- Beat your personal high score :)
 
-Features
+## Game Modes
 
-Tournaments from the 2022–2027 competitive seasons.
+- **North America:** North American tournaments.
+- **Europe:** European tournaments.
+- **All Regions:** Both regions combined.
 
-NA Regionals, International Championships, and World Championships.
+International and World Championships are included in all modes.
 
-Randomized screenshots without repeats within a run.
+## Features
 
-Champion hints and locally saved high scores.
+- Tournaments from the 2022–2027 competitive seasons (Fully up to date as of 1/1/2027).
+- North American and European Regionals, Special Events,
+  International Championships, and World Championships.
+- Randomized screenshots without repeats until the pool is exhausted.
+- Tournament winner hints.
+- Independent progress for each game mode.
 
-New tournaments are added as the competitive scene continues to grow (Slowly but surely).
+New tournaments are added as the competitive scene continues
+to grow (slowly but surely).
 
-European Regions coming next.
+## Credits
 
-Credits
-
-Originally inspired by avatarguesser, independently developed and expanded for the competitive Pokémon GO community.
+Originally inspired by avatarguesser, independently developed
+and expanded for the competitive Pokémon GO community
