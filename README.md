@@ -1,4 +1,4 @@
-# PGOGuesser
+# PGOguesser
 
 Think you know competitive Pokémon GO?
 
