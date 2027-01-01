@@ -9,7 +9,7 @@ Pokémon GO Championship Series broadcast screenshots.
 
 ## How to Play
 
-- Exclude any Season before you start your run.
+- Exclude any unwanted season before you start your run.
 - Identify the tournament shown in each screenshot.
 - Keep your streak alive.
 - Unlock champion hints every 10 correct guesses.
@@ -21,7 +21,7 @@ Pokémon GO Championship Series broadcast screenshots.
 - **Europe:** European tournaments.
 - **All Regions:** Both regions combined.
 
-International and World Championships are included in all modes.
+*International and World Championships are included in all modes.*
 
 ## Features
 
